@@ -1,0 +1,35 @@
+name: Chat Service CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "services/chat_service/**"
+      - ".github/workflows/chat_service.yml"
+
+  workflow_dispatch:
+
+concurrency:
+  group: chat-service-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: services/chat_service
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/chat_service/package-lock.json
+
+      - run: npm ci
+      - run: npm run test --if-present

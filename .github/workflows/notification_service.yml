@@ -1,0 +1,35 @@
+name: Notification Service CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "services/notification_service/**"
+      - ".github/workflows/notification_service.yml"
+
+  workflow_dispatch:
+
+concurrency:
+  group: notification-service-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: services/notification_service
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/notification_service/package-lock.json
+
+      - run: npm ci
+      - run: npm run test --if-present
