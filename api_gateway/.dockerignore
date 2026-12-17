@@ -1,0 +1,54 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+
+# Git
+.git/
+.github/
+.gitignore
+
+# Docker configuration
+.dockerignore
+Dockerfile
+docker-compose*.yml
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Testing
+tests/
+coverage/
+.nyc_output/
+**/*.test.js
+**/*.spec.js
+src/test-email.js
+
+# Build and temporary files
+dist/
+build/
+.cache/
+tmp/
+temp/
+
+# Documentation
+README.md
+docs/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Private keys and credentials
+*.pem
+*.key
+*.p12
+credentials.json
+serviceAccountKey.json
+firebase-adminsdk*.json

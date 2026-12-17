@@ -1,0 +1,148 @@
+# MeetZo local stack: `docker compose up --build` from this folder.
+# Startup order comes from depends_on, not from the order below:
+#   redis + rabbitmq (healthy) -> services (healthy) -> api_gateway
+# Each service keeps its own .env (written for `npm run dev`); the
+# `environment:` blocks override only the addresses, because inside
+# Docker other containers are reached by service name, not localhost.
+# MongoDB is not here: services connect to Atlas through MONGO_URI.
+
+x-service-healthcheck: &service-healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 20s
+
+services:
+  # ---------- Infrastructure ----------
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    restart: unless-stopped
+    ports:
+      - "15672:15672" # management dashboard: http://localhost:15672 (guest/guest)
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # ---------- Services (internal only, reached through the gateway) ----------
+
+  user_service:
+    build: ./services/user_service
+    image: meetzo/user-service
+    restart: unless-stopped
+    env_file:
+      - path: ./services/user_service/.env
+        required: true
+    environment:
+      PORT: 5001
+      HOST: 0.0.0.0
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://rabbitmq:5672
+    depends_on:
+      redis:
+        condition: service_healthy
+        restart: true
+      rabbitmq:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      <<: *service-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5001/health"]
+
+  notification_service:
+    build: ./services/notification_service
+    image: meetzo/notification-service
+    restart: unless-stopped
+    env_file:
+      - path: ./services/notification_service/.env
+        required: true
+    environment:
+      PORT: 5004
+      HOST: 0.0.0.0
+      RABBITMQ_URL: amqp://rabbitmq:5672
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      <<: *service-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5004/health"]
+
+  chat_service:
+    build: ./services/chat_service
+    image: meetzo/chat-service
+    restart: unless-stopped
+    env_file:
+      - path: ./services/chat_service/.env
+        required: false
+    environment:
+      PORT: 5002
+      HOST: 0.0.0.0
+    healthcheck:
+      <<: *service-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5002/health"]
+
+  lounge_service:
+    build: ./services/lounge_service
+    image: meetzo/lounge-service
+    restart: unless-stopped
+    env_file:
+      - path: ./services/lounge_service/.env
+        required: false
+    environment:
+      PORT: 5003
+      HOST: 0.0.0.0
+    healthcheck:
+      <<: *service-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5003/health"]
+
+  # ---------- Gateway (the only public entry point) ----------
+
+  api_gateway:
+    build: ./api_gateway
+    image: meetzo/api-gateway
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    env_file:
+      - path: ./api_gateway/.env
+        required: false
+    environment:
+      PORT: 5000
+      HOST: 0.0.0.0
+      USER_SERVICE_URL: http://user_service:5001
+      CHAT_SERVICE_URL: http://chat_service:5002
+      LOUNGE_SERVICE_URL: http://lounge_service:5003
+      NOTIFICATION_SERVICE_URL: http://notification_service:5004
+    depends_on:
+      user_service:
+        condition: service_healthy
+      notification_service:
+        condition: service_healthy
+      chat_service:
+        condition: service_healthy
+      lounge_service:
+        condition: service_healthy
+    healthcheck:
+      <<: *service-healthcheck
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/health"]
+
+volumes:
+  redis_data:
+  rabbitmq_data:
