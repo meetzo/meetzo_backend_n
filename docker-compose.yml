@@ -1,11 +1,4 @@
-# MeetZo local stack: `docker compose up --build` from this folder.
-# Startup order comes from depends_on, not from the order below:
-#   redis + rabbitmq (healthy) -> services (healthy) -> api_gateway
-# Each service keeps its own .env (written for `npm run dev`); the
-# `environment:` blocks override only the addresses, because inside
-# Docker other containers are reached by service name, not localhost.
-# MongoDB is not here: services connect to Atlas through MONGO_URI.
-
+# resuable block for shared healthcheck configuration
 x-service-healthcheck: &service-healthcheck
   interval: 10s
   timeout: 5s
@@ -34,11 +27,11 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 20s
+      start_period: 40s
 
   # ---------- Services (internal only, reached through the gateway) ----------
 
